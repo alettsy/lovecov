@@ -4,7 +4,10 @@ use crate::{
     errors::LovecovError,
     io::file_output::FileOutput,
     output::OutputGenerator,
-    parser::{file_data::FolderData, file_tree::FileTree},
+    parser::{
+        file_data::{FileData, FolderData},
+        file_tree::FileTree,
+    },
     utils::{escape_html::escape_html, percent::calc_percent},
 };
 
@@ -59,10 +62,13 @@ impl HtmlOutput {
         for name in file_names {
             let file = folder.files.get(&name).unwrap();
 
+            let details_object = Self::get_file_details_object(file);
+
             writeln!(output, r#"<div class="file row">"#).map_err(|_| ())?;
             writeln!(
                 output,
-                r#"<div class="name">{}</div>"#,
+                r#"<div class="name" onclick="showDetails({})">{}</div>"#,
+                details_object,
                 escape_html(&file.name)
             )
             .map_err(|_| ())?;
@@ -72,6 +78,61 @@ impl HtmlOutput {
         }
 
         Ok(())
+    }
+
+    fn get_file_details_object(file: &FileData) -> String {
+        let funcs_missed: String = file
+            .functions
+            .iter()
+            .filter(|f| f.execute_count == 0)
+            .map(|f| format!("'{}'", f.name.clone()))
+            .collect::<Vec<String>>()
+            .join(",");
+
+        let lines_missed: String = file
+            .lines
+            .iter()
+            .filter(|l| l.execute_count == 0)
+            .map(|l| l.number.to_string())
+            .collect::<Vec<String>>()
+            .join(",");
+
+        let hit_total = file.line_hit_count + file.function_hit_count;
+        let total = file.line_count + file.function_count;
+
+        let percentage = calc_percent(hit_total as f32, total as f32);
+        let color = Self::get_color_from_percent(percentage, total);
+
+        let line_percent = calc_percent(file.line_hit_count as f32, file.line_count as f32);
+        let line_color = Self::get_color_from_percent(line_percent, file.line_count);
+
+        let func_percent = calc_percent(file.function_hit_count as f32, file.function_count as f32);
+        let func_color = Self::get_color_from_percent(func_percent, file.function_count);
+
+        let approx_file_lines = file.get_approximate_file_lines();
+
+        format!(
+            "{{name: '{}', lines_hit: {},
+            line_total: {}, funcs_hit: {},
+            func_total: {}, percentage: {},
+            color_class: '{}', funcs_missed: [{}],
+            path: '{}', lines_missed: [{}],
+            line_color_class: '{}', approx_file_lines: {},
+            func_color_class: '{}'}}",
+            file.name,
+            file.line_hit_count,
+            file.line_count,
+            file.function_hit_count,
+            file.function_count,
+            percentage,
+            color,
+            funcs_missed,
+            file.path.join("/"),
+            lines_missed,
+            line_color,
+            approx_file_lines,
+            func_color
+        )
     }
 
     fn write_line_data(
@@ -171,6 +232,7 @@ const HTML_TEMPLATE_START: &str = r#"<!doctype html>
                 --ok-color: #db7b2b;
                 --bad-color: #cc3232;
                 --grey-color: #c4c4c4;
+                --blue-color: #06b6d4;
             }
 
             hr {
@@ -189,7 +251,7 @@ const HTML_TEMPLATE_START: &str = r#"<!doctype html>
 
             details > summary::before {
                 content: "+";
-                color: #06b6d4;
+                color: var(--blue-color);
             }
 
             details[open] > summary::before {
@@ -296,9 +358,205 @@ const HTML_TEMPLATE_START: &str = r#"<!doctype html>
             .bad.progress::-moz-progress-bar {
                 background: var(--bad-color);
             }
+
+            .file.row .name:hover {
+                text-decoration: underline;
+                color: var(--blue-color);
+                cursor: pointer;
+            }
+
+            .modal {
+                background-color: #323232;
+                border-color: var(--grey-color);
+                border-radius: 8px;
+                border-width: 2px;
+                min-width: 20rem;
+                min-height: 15rem;
+                width: 30rem;
+                max-height: 80%;
+                max-width: 80%;
+                color: white;
+                font-family: "Roboto";
+            }
+
+            .modal[open] {
+                display: flex;
+                flex-direction: column;
+                gap: 0.5rem;
+            }
+
+            .modal[open] .file-name {
+                font-weight: bold;
+                font-size: 16pt;
+            }
+
+            .modal[open] .file-path {
+                color: var(--grey-color);
+            }
+
+            .modal[open] .title {
+                font-weight: bold;
+                font-size: 14pt;
+                margin-top: 10px;
+            }
+
+            .modal[open] .stats {
+                width: 100%;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 0.5rem;
+            }
+
+            .modal[open] .stats .bar {
+                width: 100%;
+                display: flex;
+                flex-direction: row;
+                gap: 0.5rem;
+                justify-content: center;
+            }
+
+            .modal[open] .stats .numerical {
+                width: 100%;
+                display: flex;
+                flex-direction: row;
+                justify-content: space-around;
+                gap: 0.5rem;
+                font-weight: bold;
+            }
+
+            .modal[open] .stats .numerical .lines::before {
+                content: "Lines:";
+                margin-right: 10px;
+            }
+
+            .modal[open] .stats .numerical .funcs::before {
+                content: "Funcs:";
+                margin-right: 10px;
+            }
+
+            .modal[open] .missed-lines .visual-missed-lines {
+                background-color: #1e1e1e;
+            }
+
+            .modal[open] .missed-lines .visual-missed-line {
+                display: flex;
+                flex-direction: row;
+                gap: 0.25rem;
+            }
+
+            .modal[open]
+                .missed-lines
+                .visual-missed-lines
+                .visual-missed-line
+                .line-number {
+                width: 2.5rem;
+                border-right: solid var(--grey-color) 2px;
+                color: var(--grey-color);
+            }
+
+            .modal[open]
+                .missed-lines
+                .visual-missed-lines
+                .visual-missed-line
+                .line-block {
+                background-color: currentColor;
+            }
         </style>
+        <script>
+            function showDetails(details) {
+                const modal = document.getElementById("details-modal");
+                modal.querySelector(".file-name").innerHTML = details.name;
+                modal.querySelector(".file-path").innerHTML = details.path;
+                modal.querySelector(".stats .bar .progress").value = details.percentage;
+                console.log(details.color_class);
+                modal.querySelector(".stats .bar .progress").className = `progress ${details.color_class}`;
+                modal.querySelector(".stats .bar .percent").innerHTML =
+                    `${details.percentage} %`;
+                modal.querySelector(".stats .numerical .lines").innerHTML =
+                    `${details.lines_hit} / ${details.line_total}`;
+                modal.querySelector(".stats .numerical .lines").className = `lines ${details.line_color_class}`;
+                modal.querySelector(".stats .numerical .funcs").innerHTML =
+                    `${details.funcs_hit} / ${details.func_total}`;
+                modal.querySelector(".stats .numerical .funcs").className = `funcs ${details.func_color_class}`;
+
+                modal.querySelector(".missed-funcs").innerHTML = "";
+                if (details.funcs_missed.length == 0) {
+                    modal.querySelector(".missed-funcs").innerHTML = "None";
+                } else {
+                    const list = document.createElement("ul");
+
+                    for (const item of details.funcs_missed) {
+                        const listItem = document.createElement("li");
+                        listItem.innerHTML = item;
+                        list.appendChild(listItem);
+                    }
+
+                    modal.querySelector(".missed-funcs").appendChild(list);
+                }
+
+                modal.querySelector(".missed-lines").innerHTML = "";
+
+                if (details.lines_missed.length == 0) {
+                    modal.querySelector(".missed-lines").innerHTML = "None";
+                } else {
+                    const container = document.createElement("div");
+                    container.className = "visual-missed-lines";
+
+                    for (var i = 1; i < details.approx_file_lines + 1; i++) {
+                        const isMissing = details.lines_missed.includes(i);
+                        const color = isMissing ? 'bad' : 'good';
+
+                        const lineGroup = document.createElement("div");
+                        lineGroup.className = `visual-missed-line ${color}`;
+
+                        const lineNumber = document.createElement("div");
+                        lineNumber.className = "line-number";
+                        lineNumber.innerHTML = i;
+                        lineGroup.appendChild(lineNumber);
+
+                        const lineBlock = document.createElement("div");
+                        lineBlock.className = "line-block";
+                        const randomSize =
+                            Math.floor(Math.random() * (200 - 50 + 1)) + 50;
+                        lineBlock.style = `width:${randomSize}px;`;
+                        lineGroup.appendChild(lineBlock);
+
+                        container.appendChild(lineGroup);
+                    }
+
+                    modal.querySelector(".missed-lines").appendChild(container);
+                }
+
+                modal.showModal();
+            }
+        </script>
     </head>
     <body>
+    <dialog id="details-modal" class="modal" closedby="any">
+        <div class="file-name"></div>
+        <div class="file-path"></div>
+        <hr style="width: calc(100% - 2px)" />
+        <div class="stats">
+            <div class="bar">
+                <progress
+                    value="{}"
+                    min="0"
+                    max="100"
+                    class="progress"
+                ></progress>
+                <div class="percent"></div>
+            </div>
+            <div class="numerical">
+                <div class="lines"></div>
+                <div class="funcs"></div>
+            </div>
+        </div>
+        <div class="title">Missed Functions</div>
+        <div class="missed-funcs"></div>
+        <div class="title">Missed Lines</div>
+        <div class="missed-lines"></div>
+    </dialog>
     <div class="wrapper">
         <div class="header">
             <div class="name">Name</div>

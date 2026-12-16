@@ -117,6 +117,18 @@ impl FileData {
         result.push_str(&self.name);
         result
     }
+
+    pub fn get_approximate_file_lines(&self) -> u32 {
+        let mut line_count = 0;
+
+        for line in &self.lines {
+            if line.number > line_count {
+                line_count = line.number;
+            }
+        }
+
+        line_count
+    }
 }
 
 impl FolderData {
@@ -142,7 +154,8 @@ impl FolderData {
             self.line_hit_count += folder.line_hit_count;
         }
 
-        for file in self.files.values() {
+        for file in self.files.values_mut() {
+            file.lines.sort_by_key(|a| a.number);
             self.function_count += file.function_count;
             self.function_hit_count += file.function_hit_count;
             self.line_count += file.line_count;
@@ -259,5 +272,34 @@ mod tests {
         assert!(last_function.name == "function2");
         assert!(last_function.line_start == 29);
         assert!(last_function.execute_count == 11);
+    }
+
+    #[test]
+    fn get_approximate_line_count() {
+        let file_data = FileData {
+            name: "file1.txt".into(),
+            path: vec!["home".into(), "project".into()],
+            function_count: 10,
+            function_hit_count: 5,
+            line_count: 344,
+            line_hit_count: 245,
+            functions: vec![
+                Function {
+                    name: "function1".into(),
+                    line_start: 22,
+                    execute_count: 3,
+                },
+                Function {
+                    name: "function2".into(),
+                    line_start: 29,
+                    execute_count: 1,
+                },
+            ],
+            lines: vec![Line::new(29, 2), Line::new(44, 2), Line::new(12, 5)],
+        };
+
+        let approx_count = file_data.get_approximate_file_lines();
+
+        assert!(approx_count == 44);
     }
 }
