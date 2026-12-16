@@ -29,6 +29,7 @@ Quick links:
 
 - [Installation](#installation)
 - [Usage](#usage)
+- [HTML Output](#html-output)
 - [Examples](#examples)
 - [Screenshots](#screenshots)
 - [Contributing](#contributing)
@@ -48,7 +49,7 @@ cargo install lovecov
 
 You can find pre-built release binaries under the [releases](https://github.com/alettsy/lovecov/releases) page.
 
-After downloading, make sure you add it to your `PATH`!
+After downloading, make sure you add it to your `PATH` !
 
 ### Manual build
 
@@ -123,9 +124,21 @@ This will ignore:
 4. Anything with `_hide` in the name
 5. Anything in the `mocks` folder that ends with `.dart`
 
-### Other flags
+#### Ignore file
 
-You can use the `--html-use-bars` flag to change the HTML to use progress bars instead of a numerical percentage.
+Alternatively, you can provide a `.lovecovignore` file in the directory where you call `lovecov`.
+
+Each ignore pattern is written line-by-line, instead of being comma-separated.
+
+For example, to match the previous example:
+
+```plaintext
+.txt
+manager/*/hidden/
+*_example
+*_hide
+mocks/*.dart
+```
 
 ### Examples
 
@@ -145,6 +158,18 @@ lovecov my_lcov.info html --output-path=/my/path/to/report.html
 lovecov my_lcov.info html --output-path=/my/path/to/report.html --ignore="standard_link_path,*_manager.dart,helper"
 ```
 
+## HTML Output
+
+The HTML output provides the most comprehensive overview of the code coverage, and can be activated with the `html` output type.
+
+By default, the output will show numerical totals and percentages, but you can use the `--html-use-bars` flag to change it to use progress bars instead.
+
+You can also click on a file to bring up a modal of more details about it, such as where the lines are missing coverage.
+
+> [!NOTE]
+> The visual line display in the modal may not match the total line count of the source file, as lcov only contains information about lines that can be executed.
+> That being said, all lines that lcov said were **not executed** _will_ be shown.
+
 ## Screenshots
 
 ### Summary
@@ -155,6 +180,7 @@ lovecov my_lcov.info html --output-path=/my/path/to/report.html --ignore="standa
 
 ![HTML](docs/html.png)
 ![HTML](docs/html_bars.png)
+![HTML](docs/html_details.png)
 
 ### CSV
 
