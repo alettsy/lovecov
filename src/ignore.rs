@@ -1,9 +1,11 @@
+use std::io::BufRead;
+
 use regex::Regex;
 
 use crate::errors::LovecovError;
 
 pub struct IgnoreCondition {
-    regex: Regex,
+    pub(crate) regex: Regex,
 }
 
 impl IgnoreCondition {
@@ -26,6 +28,26 @@ impl IgnoreCondition {
         Ok(Self { regex })
     }
 
+    pub fn from_reader<R: BufRead>(reader: R) -> Result<Self, LovecovError> {
+        let lines: Vec<String> = reader.lines().fold(Vec::new(), |mut acc, item| {
+            if item.is_err() {
+                return acc;
+            }
+
+            let unwrapped = item.unwrap().clone().trim().to_string();
+
+            if unwrapped.is_empty() {
+                return acc;
+            }
+
+            acc.push(unwrapped);
+            acc
+        });
+
+        let as_str = lines.join(",");
+        Self::from_str(&as_str)
+    }
+
     pub fn should_ignore(&self, s: &str) -> bool {
         self.regex.is_match(s)
     }
@@ -33,6 +55,8 @@ impl IgnoreCondition {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use super::*;
 
     #[test]
@@ -119,5 +143,23 @@ mod tests {
         for case in to_show {
             assert!(!condition.should_ignore(case));
         }
+    }
+
+    #[test]
+    fn from_reader() {
+        let mock_data =
+            "/folder/file_a.txt\nanother_file.cpp\n\n\n/somewhere/skip.dart\nexample/*/some*.dart";
+        let cursor = Cursor::new(mock_data.as_bytes());
+
+        let ignore_condition = IgnoreCondition::from_reader(cursor);
+
+        assert!(ignore_condition.is_ok());
+
+        let unwrapped = ignore_condition.unwrap();
+
+        assert!(
+            unwrapped.regex.as_str()
+                == "(\\/folder\\/file_a\\.txt)|(another_file\\.cpp)|(\\/somewhere\\/skip\\.dart)|(example\\/.*\\/some.*\\.dart)"
+        );
     }
 }

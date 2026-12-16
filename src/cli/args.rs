@@ -1,6 +1,6 @@
 use clap::Parser;
 
-use crate::cli::generator_type::GeneratorType;
+use crate::{cli::generator_type::GeneratorType, constants};
 
 #[derive(Parser, Debug)]
 #[command(name = "lovecov")]
@@ -19,4 +19,7 @@ pub struct LovecovArgs {
 
     #[arg(long, default_value_t = false, default_missing_value = "true")]
     pub html_use_bars: bool,
+
+    #[arg(long, default_value_t = constants::LOVECOV_FILE.to_string(), default_missing_value = constants::LOVECOV_FILE)]
+    pub ignore_file: String,
 }

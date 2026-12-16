@@ -36,7 +36,7 @@ impl<R: BufRead> Lovecov<R> {
         let ignorer = if let Some(s) = args.ignore {
             Some(IgnoreCondition::from_str(&s)?)
         } else {
-            None
+            Self::load_ignore_file(args.ignore_file)
         };
 
         Ok(Self {
@@ -46,6 +46,12 @@ impl<R: BufRead> Lovecov<R> {
             file: reader,
             ignorer,
         })
+    }
+
+    fn load_ignore_file(path: String) -> Option<IgnoreCondition> {
+        let file = File::open(path).ok()?;
+        let reader = BufReader::new(file);
+        IgnoreCondition::from_reader(reader).ok()
     }
 
     pub fn run(&mut self) -> Result<(), LovecovError> {
@@ -114,6 +120,7 @@ mod tests {
             output_path: None,
             ignore: None,
             html_use_bars: false,
+            ignore_file: "test_files/test_ignore".to_string(),
         };
 
         let lovecov = Lovecov::from_args(args);
@@ -129,6 +136,7 @@ mod tests {
             output_path: None,
             ignore: None,
             html_use_bars: false,
+            ignore_file: "test_files/test_ignore".to_string(),
         };
 
         let mock_data = "SF:src/lib.rs\nDA:1,1\nEND_OF_RECORD\n";
@@ -151,6 +159,7 @@ mod tests {
             output_path: None,
             ignore: None,
             html_use_bars: false,
+            ignore_file: "test_files/test_ignore".to_string(),
         };
 
         let mock_data = "SF:src/lib.rs\nDA:1,1\nEND_OF_RECORD\n";
@@ -173,6 +182,7 @@ mod tests {
             output_path: None,
             ignore: None,
             html_use_bars: false,
+            ignore_file: "test_files/test_ignore".to_string(),
         };
 
         let mock_data = "SF:/test/file.txt\nDA:aaaaa\nend_of_record";
@@ -193,6 +203,7 @@ mod tests {
             output_path: None,
             ignore: None,
             html_use_bars: false,
+            ignore_file: "test_files/test_ignore".to_string(),
         };
 
         let mock_data = "SF:src/lib.rs\nDA:1,1\nend_of_record\n";
@@ -203,5 +214,76 @@ mod tests {
         let result = lovecov.unwrap().run();
 
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn ignore_args_priority_over_ignore_file() {
+        let args = LovecovArgs {
+            file_path: "file.txt".into(),
+            output: None,
+            output_path: None,
+            ignore: Some("/unit_test/a.txt".to_string()),
+            html_use_bars: false,
+            ignore_file: "test_files/test_ignore".to_string(),
+        };
+
+        let mock_data = "SF:src/lib.rs\nDA:1,1\nend_of_record\n";
+        let cursor = Cursor::new(mock_data.as_bytes());
+
+        let lovecov = Lovecov::from_reader(args, cursor);
+
+        assert!(lovecov.is_ok());
+
+        let unwrapped = lovecov.unwrap();
+
+        assert!(!unwrapped.ignorer.is_none());
+        assert!(unwrapped.ignorer.unwrap().regex.as_str() == "(\\/unit_test\\/a\\.txt)");
+    }
+
+    #[test]
+    fn ignore_file_loads_when_no_ignore_args() {
+        let args = LovecovArgs {
+            file_path: "file.txt".into(),
+            output: None,
+            output_path: None,
+            ignore: None,
+            html_use_bars: false,
+            ignore_file: "test_files/test_ignore".to_string(),
+        };
+
+        let mock_data = "SF:src/lib.rs\nDA:1,1\nend_of_record\n";
+        let cursor = Cursor::new(mock_data.as_bytes());
+
+        let lovecov = Lovecov::from_reader(args, cursor);
+
+        assert!(lovecov.is_ok());
+
+        let unwrapped = lovecov.unwrap();
+
+        assert!(!unwrapped.ignorer.is_none());
+        assert!(unwrapped.ignorer.unwrap().regex.as_str() == "(\\/unit_test\\/b\\.txt)");
+    }
+
+    #[test]
+    fn no_ignores_provided_is_none() {
+        let args = LovecovArgs {
+            file_path: "file.txt".into(),
+            output: None,
+            output_path: None,
+            ignore: None,
+            html_use_bars: false,
+            ignore_file: "non-existent-file".to_string(),
+        };
+
+        let mock_data = "SF:src/lib.rs\nDA:1,1\nend_of_record\n";
+        let cursor = Cursor::new(mock_data.as_bytes());
+
+        let lovecov = Lovecov::from_reader(args, cursor);
+
+        assert!(lovecov.is_ok());
+
+        let unwrapped = lovecov.unwrap();
+
+        assert!(unwrapped.ignorer.is_none());
     }
 }
