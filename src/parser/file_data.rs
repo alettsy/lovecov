@@ -60,14 +60,30 @@ impl FileData {
     }
 
     pub fn merge_with(&self, other: &FileData) -> Self {
-        let mut lines_map: HashMap<u32, &Line> =
-            other.lines.iter().map(|item| (item.number, item)).collect();
+        let merged_lines = self.merge_lines(&other.lines);
+        let merged_functions = self.merge_functions(&other.functions);
 
-        let mut functions_map: HashMap<String, &Function> = other
-            .functions
+        let function_hit_count = merged_functions
             .iter()
-            .map(|item| (item.name.clone(), item))
-            .collect();
+            .filter(|f| f.execute_count != 0)
+            .count();
+        let line_hit_count = merged_lines.iter().filter(|l| l.execute_count != 0).count();
+
+        Self {
+            name: self.name.clone(),
+            path: self.path.clone(),
+            function_count: cmp::max(self.function_count, other.function_count),
+            function_hit_count: function_hit_count as u32,
+            line_count: cmp::max(self.line_count, other.line_count),
+            line_hit_count: line_hit_count as u32,
+            functions: merged_functions,
+            lines: merged_lines,
+        }
+    }
+
+    fn merge_lines(&self, other_lines: &[Line]) -> Vec<Line> {
+        let mut lines_map: HashMap<u32, &Line> =
+            other_lines.iter().map(|item| (item.number, item)).collect();
 
         let mut lines: Vec<Line> = self
             .lines
@@ -79,6 +95,16 @@ impl FileData {
                     l.clone()
                 }
             })
+            .collect();
+
+        lines_map.values().for_each(|&v| lines.push(v.clone()));
+        lines
+    }
+
+    fn merge_functions(&self, other_funcs: &[Function]) -> Vec<Function> {
+        let mut functions_map: HashMap<String, &Function> = other_funcs
+            .iter()
+            .map(|item| (item.name.clone(), item))
             .collect();
 
         let mut functions: Vec<Function> = self
@@ -93,22 +119,10 @@ impl FileData {
             })
             .collect();
 
-        lines_map.values().for_each(|&v| lines.push(v.clone()));
-
         functions_map
             .values()
             .for_each(|&v| functions.push(v.clone()));
-
-        Self {
-            name: self.name.clone(),
-            path: self.path.clone(),
-            function_count: cmp::max(self.function_count, other.function_count),
-            function_hit_count: cmp::max(self.function_hit_count, other.function_hit_count),
-            line_count: cmp::max(self.line_count, other.line_count),
-            line_hit_count: cmp::max(self.line_hit_count, other.line_hit_count),
-            functions,
-            lines,
-        }
+        functions
     }
 
     pub fn full_path(&self) -> String {
@@ -212,10 +226,10 @@ mod tests {
         let file_data_1 = FileData {
             name: "file1.txt".into(),
             path: vec!["home".into(), "project".into()],
-            function_count: 10,
-            function_hit_count: 5,
+            function_count: 2,
+            function_hit_count: 1,
             line_count: 344,
-            line_hit_count: 245,
+            line_hit_count: 1,
             functions: vec![
                 Function {
                     name: "function1".into(),
@@ -225,43 +239,50 @@ mod tests {
                 Function {
                     name: "function2".into(),
                     line_start: 29,
-                    execute_count: 1,
+                    execute_count: 0,
                 },
             ],
-            lines: vec![Line::new(12, 5), Line::new(44, 2)],
+            lines: vec![Line::new(12, 5), Line::new(44, 0), Line::new(65, 0)],
         };
 
         let file_data_2 = FileData {
             name: "file1.txt".into(),
             path: vec!["home".into(), "project".into()],
-            function_count: 22,
-            function_hit_count: 2,
+            function_count: 2,
+            function_hit_count: 1,
             line_count: 330,
-            line_hit_count: 285,
-            functions: vec![Function {
-                name: "function2".into(),
-                line_start: 29,
-                execute_count: 10,
-            }],
-            lines: vec![Line::new(12, 8)],
+            line_hit_count: 2,
+            functions: vec![
+                Function {
+                    name: "function1".into(),
+                    line_start: 22,
+                    execute_count: 0,
+                },
+                Function {
+                    name: "function2".into(),
+                    line_start: 29,
+                    execute_count: 1,
+                },
+            ],
+            lines: vec![Line::new(12, 0), Line::new(44, 1), Line::new(65, 10)],
         };
 
         let merged = file_data_1.merge_with(&file_data_2);
 
-        assert!(merged.function_count == 22);
-        assert!(merged.function_hit_count == 5);
+        assert!(merged.function_count == 2);
+        assert!(merged.function_hit_count == 2);
         assert!(merged.line_count == 344);
-        assert!(merged.line_hit_count == 285);
+        assert!(merged.line_hit_count == 3);
         assert!(merged.functions.len() == 2);
-        assert!(merged.lines.len() == 2);
+        assert!(merged.lines.len() == 3);
 
         let first_line = merged.lines.first().unwrap();
         assert!(first_line.number == 12);
-        assert!(first_line.execute_count == 13);
+        assert!(first_line.execute_count == 5);
 
         let last_line = merged.lines.last().unwrap();
-        assert!(last_line.number == 44);
-        assert!(last_line.execute_count == 2);
+        assert!(last_line.number == 65);
+        assert!(last_line.execute_count == 10);
 
         let first_function = merged.functions.first().unwrap();
         assert!(first_function.name == "function1");
@@ -271,7 +292,7 @@ mod tests {
         let last_function = merged.functions.last().unwrap();
         assert!(last_function.name == "function2");
         assert!(last_function.line_start == 29);
-        assert!(last_function.execute_count == 11);
+        assert!(last_function.execute_count == 1);
     }
 
     #[test]
