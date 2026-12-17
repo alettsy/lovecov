@@ -1,3 +1,14 @@
+## v1.3.0
+
+Additions:
+
+- Add support for `.lovecovignore` file
+- Add HTML details popup to show missing functions and missing line coverage info
+
+Fixes:
+
+- Fix incorrect file data functions & lines merge behaviour
+
 ## v1.2.0
 
 Additions:
