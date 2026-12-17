@@ -31,6 +31,20 @@ body:
     validations:
       required: true
   - type: textarea
+    id: extras
+    attributes:
+      label: "Call inputs"
+      description: "How lovecov was used, with what inputs, and what was the error"
+      value: |
+        Fill in the below information as much as possible, so I can better understand what went wrong:
+
+        - **`lovecov` command used**:
+        - **lcov input file**:
+        - **`.lovecovignore` file contents (if applicable)**:
+        - **Error message (if applicable)**:
+    validations:
+      required: true
+  - type: textarea
     id: environment
     attributes:
       label: "Your environment"
