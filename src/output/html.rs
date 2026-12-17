@@ -8,7 +8,10 @@ use crate::{
         file_data::{FileData, FolderData},
         file_tree::FileTree,
     },
-    utils::{escape_html::escape_html, percent::calc_percent},
+    utils::{
+        escape_html::{escape_html, replace_double_quotes},
+        percent::calc_percent,
+    },
 };
 
 pub struct HtmlOutput {
@@ -68,7 +71,7 @@ impl HtmlOutput {
             writeln!(
                 output,
                 r#"<div class="name" onclick="showDetails({})">{}</div>"#,
-                details_object,
+                replace_double_quotes(&details_object),
                 escape_html(&file.name)
             )
             .map_err(|_| ())?;
@@ -81,21 +84,19 @@ impl HtmlOutput {
     }
 
     fn get_file_details_object(file: &FileData) -> String {
-        let funcs_missed: String = file
+        let funcs_missed: Vec<String> = file
             .functions
             .iter()
             .filter(|f| f.execute_count == 0)
-            .map(|f| format!("'{}'", f.name.clone()))
-            .collect::<Vec<String>>()
-            .join(",");
+            .map(|f| escape_html(&f.name))
+            .collect();
 
-        let lines_missed: String = file
+        let lines_missed: Vec<u32> = file
             .lines
             .iter()
             .filter(|l| l.execute_count == 0)
-            .map(|l| l.number.to_string())
-            .collect::<Vec<String>>()
-            .join(",");
+            .map(|l| l.number)
+            .collect();
 
         let hit_total = file.line_hit_count + file.function_hit_count;
         let total = file.line_count + file.function_count;
@@ -111,28 +112,23 @@ impl HtmlOutput {
 
         let approx_file_lines = file.get_approximate_file_lines();
 
-        format!(
-            "{{name: '{}', lines_hit: {},
-            line_total: {}, funcs_hit: {},
-            func_total: {}, percentage: {},
-            color_class: '{}', funcs_missed: [{}],
-            path: '{}', lines_missed: [{}],
-            line_color_class: '{}', approx_file_lines: {},
-            func_color_class: '{}'}}",
-            file.name,
-            file.line_hit_count,
-            file.line_count,
-            file.function_hit_count,
-            file.function_count,
-            percentage,
-            color,
-            funcs_missed,
-            file.path.join("/"),
-            lines_missed,
-            line_color,
-            approx_file_lines,
-            func_color
-        )
+        let details = serde_json::json!({
+            "name": escape_html(&file.name),
+            "path": escape_html(&file.path.join("/")),
+            "lines_hit": &file.line_hit_count,
+            "line_total": file.line_count,
+            "funcs_hit": file.function_hit_count,
+            "func_total": file.function_count,
+            "percentage": percentage,
+            "color_class": color,
+            "funcs_missed": funcs_missed,
+            "lines_missed": lines_missed,
+            "line_color_class": line_color,
+            "approx_file_lines": approx_file_lines,
+            "func_color_class": func_color
+        });
+
+        details.to_string()
     }
 
     fn write_line_data(
@@ -469,10 +465,9 @@ const HTML_TEMPLATE_START: &str = r#"<!doctype html>
                 modal.querySelector(".file-name").innerHTML = details.name;
                 modal.querySelector(".file-path").innerHTML = details.path;
                 modal.querySelector(".stats .bar .progress").value = details.percentage;
-                console.log(details.color_class);
                 modal.querySelector(".stats .bar .progress").className = `progress ${details.color_class}`;
                 modal.querySelector(".stats .bar .percent").innerHTML =
-                    `${details.percentage} %`;
+                    `${details.percentage.toFixed(2)} %`;
                 modal.querySelector(".stats .numerical .lines").innerHTML =
                     `${details.lines_hit} / ${details.line_total}`;
                 modal.querySelector(".stats .numerical .lines").className = `lines ${details.line_color_class}`;

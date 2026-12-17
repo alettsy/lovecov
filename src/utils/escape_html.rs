@@ -6,3 +6,7 @@ pub fn escape_html(html: &str) -> String {
         .replace("\"", "&quot;")
         .replace("'", "&#39;")
 }
+
+pub fn replace_double_quotes(s: &str) -> String {
+    s.replace("'", "&#39;").replace('"', "'")
+}
